@@ -2,7 +2,7 @@
 //   GET  /api/blessings — newest first (max 200)
 //   POST /api/blessings — { name, message }, both required, capped.
 const express = require('express');
-const Blessing = require('../models');
+const { Blessing } = require('../models');
 const { isConnected } = require('../db');
 
 const router = express.Router();

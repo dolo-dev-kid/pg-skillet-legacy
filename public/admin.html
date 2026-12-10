@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Family Admin — PG Skillet Legacy</title>
+<meta name="description" content="Family admin for the PG Skillet legacy page. Seantice Fuller adds family memories and removes blessings.">
+<style>
+  :root { --gold: #d4af37; --gold-dim: #9a7b24; --bg: #0c0c0e; --card: #16161a; --line: #2a2a30; --text: #f2ede3; --muted: #a9a49a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: Georgia, 'Times New Roman', serif; line-height: 1.6; }
+  a { color: var(--gold); }
+  header { text-align: center; padding: 40px 20px 20px; background: linear-gradient(180deg, #1a1405, var(--bg)); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 2rem; margin: 0; letter-spacing: 2px; color: var(--gold); }
+  header p { color: var(--muted); margin-top: 8px; }
+  main { max-width: 720px; margin: 0 auto; padding: 0 20px 80px; }
+  section { margin-top: 36px; }
+  h2 { color: var(--gold); border-bottom: 1px solid var(--gold-dim); padding-bottom: 8px; font-size: 1.4rem; letter-spacing: 1px; }
+  .note { color: var(--muted); font-size: .9rem; font-style: italic; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 20px 24px; }
+  .btn { background: var(--gold); color: #111; border: 0; border-radius: 8px; padding: 10px 20px; font-size: 1rem; font-weight: bold; cursor: pointer; }
+  .btn:hover { background: #e5c04a; }
+  .btn.danger { background: transparent; color: #e08a8a; border: 1px solid #6e2f2f; padding: 6px 12px; font-size: .9rem; }
+  .btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
+  form { display: grid; gap: 10px; }
+  form input, form textarea, form select { padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: #0f0f12; color: var(--text); font-size: 1rem; font-family: inherit; }
+  label { font-size: .9rem; color: var(--muted); }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .item { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; margin-bottom: 12px; }
+  .item h3 { margin: 0 0 4px; font-size: 1.1rem; }
+  .item .who { color: var(--gold); font-weight: bold; } .item .when { color: var(--muted); font-size: .85rem; margin-left: 8px; }
+  .item .what { margin-top: 6px; white-space: pre-wrap; }
+  .item .actions { margin-top: 10px; }
+  footer { text-align: center; color: var(--muted); font-size: .9rem; padding: 30px 20px; border-top: 1px solid var(--line); }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>FAMILY ADMIN</h1>
+  <p>PG Skillet Legacy &mdash; for Seantice Fuller and the Fuller family</p>
+</header>
+<main>
+  <section id="login-section">
+    <h2>Sign in</h2>
+    <p>Enter the family PIN Wesley gave you. Only the family can sign in here.</p>
+    <form id="login-form">
+      <label for="pin">Family PIN</label>
+      <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" required>
+      <div><button class="btn" type="submit">Sign in</button></div>
+      <div id="login-status" class="note" role="status"></div>
+    </form>
+  </section>
+
+  <div id="panel" class="hidden">
+    <section>
+      <div class="row" style="justify-content: space-between;">
+        <h2 style="flex:1;">Add a Family Memory</h2>
+        <button class="btn ghost" id="signout-btn" type="button">Sign out</button>
+      </div>
+      <p>Add a photo, a video, or a story from Joe&rsquo;s life &mdash; the things only the family has.</p>
+      <p class="note">Paste a link to the photo or video &mdash; from Google Photos, Google Drive, or YouTube. Files can&rsquo;t be uploaded here, so share a link to where the photo or video already lives. Anyone who opens the page can follow the link to see it.</p>
+      <form id="memory-form" class="card">
+        <label for="mem-title">Title</label>
+        <input id="mem-title" type="text" maxlength="120" placeholder="e.g. Joe at the family cookout" required>
+        <label for="mem-text">The memory</label>
+        <textarea id="mem-text" rows="4" maxlength="2000" placeholder="Tell the story&hellip;" required></textarea>
+        <label for="mem-name">Shared by</label>
+        <input id="mem-name" type="text" maxlength="80" value="Seantice">
+        <label for="mem-type">What is it?</label>
+        <select id="mem-type">
+          <option value="memory">A story / memory (words only)</option>
+          <option value="photo">A photo</option>
+          <option value="video">A video</option>
+        </select>
+        <label for="mem-url">Link to the photo or video (optional for stories)</label>
+        <input id="mem-url" type="url" maxlength="1000" placeholder="https://&hellip;">
+        <div><button class="btn" type="submit">Add memory</button></div>
+        <div id="mem-status" class="note" role="status"></div>
+      </form>
+    </section>
+
+    <section>
+      <h2>Family Memories on the page</h2>
+      <div id="mem-admin-list"><p class="note">Loading&hellip;</p></div>
+    </section>
+
+    <section>
+      <h2>Blessings on the page</h2>
+      <p class="note">If a blessing doesn&rsquo;t belong here, you can remove it. That only takes it off this page.</p>
+      <div id="bless-admin-list"><p class="note">Loading&hellip;</p></div>
+    </section>
+  </div>
+</main>
+<footer>
+  <a href="/">Back to Joe&rsquo;s page</a>
+</footer>
+<script>
+(function () {
+  var KEY = 'pg-legacy-admin-token';
+  var token = sessionStorage.getItem(KEY) || '';
+  var loginSection = document.getElementById('login-section');
+  var panel = document.getElementById('panel');
+
+  function headers() {
+    return { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token };
+  }
+
+  function showPanel(show) {
+    loginSection.classList.toggle('hidden', show);
+    panel.classList.toggle('hidden', !show);
+    if (show) { loadMemories(); loadBlessings(); }
+  }
+
+  function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function when(d) {
+    var dt = d ? new Date(d) : null;
+    return dt && !isNaN(dt) ? dt.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }) : '';
+  }
+
+  document.getElementById('login-form').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var st = document.getElementById('login-status');
+    var pin = document.getElementById('pin').value;
+    st.textContent = 'Signing in\u2026';
+    try {
+      var r = await fetch('/api/admin/login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin: pin })
+      });
+      var data = await r.json().catch(function () { return {}; });
+      if (!r.ok) { st.textContent = data.error || 'That PIN did not work.'; return; }
+      token = data.token;
+      sessionStorage.setItem(KEY, token);
+      document.getElementById('pin').value = '';
+      st.textContent = '';
+      showPanel(true);
+    } catch (err) {
+      st.textContent = 'Could not sign in right now — please try again.';
+    }
+  });
+
+  document.getElementById('signout-btn').addEventListener('click', function () {
+    token = '';
+    sessionStorage.removeItem(KEY);
+    showPanel(false);
+  });
+
+  async function loadMemories() {
+    var list = document.getElementById('mem-admin-list');
+    try {
+      var r = await fetch('/api/admin/memories', { headers: headers() });
+      if (r.status === 401) { token = ''; sessionStorage.removeItem(KEY); showPanel(false); return; }
+      var data = await r.json();
+      if (!Array.isArray(data) || !data.length) {
+        list.innerHTML = '<p class="note">No memories yet.</p>';
+        return;
+      }
+      list.innerHTML = data.map(function (m) {
+        return '<div class="item"><h3>' + esc(m.title) + '</h3>' +
+          '<div><span class="who">' + esc(m.contributorName || 'Family') + '</span><span class="when">' + esc(when(m.createdAt)) + '</span></div>' +
+          '<div class="what">' + esc(m.text) + '</div>' +
+          (m.mediaUrl ? '<div class="what"><a href="' + esc(m.mediaUrl) + '" target="_blank" rel="noopener">' + esc(m.mediaUrl) + '</a></div>' : '') +
+          '<div class="actions"><button class="btn danger" data-del-memory="' + esc(m.id) + '" type="button">Delete</button></div></div>';
+      }).join('');
+    } catch (err) {
+      list.innerHTML = '<p class="note">Memories could not load right now.</p>';
+    }
+  }
+
+  async function loadBlessings() {
+    var list = document.getElementById('bless-admin-list');
+    try {
+      var r = await fetch('/api/admin/blessings', { headers: headers() });
+      if (r.status === 401) { token = ''; sessionStorage.removeItem(KEY); showPanel(false); return; }
+      var data = await r.json();
+      if (!Array.isArray(data) || !data.length) {
+        list.innerHTML = '<p class="note">No blessings yet.</p>';
+        return;
+      }
+      list.innerHTML = data.map(function (b) {
+        return '<div class="item"><div><span class="who">' + esc(b.name || 'Anonymous') + '</span><span class="when">' + esc(when(b.createdAt)) + '</span></div>' +
+          '<div class="what">' + esc(b.message) + '</div>' +
+          '<div class="actions"><button class="btn danger" data-del-blessing="' + esc(b.id) + '" type="button">Delete</button></div></div>';
+      }).join('');
+    } catch (err) {
+      list.innerHTML = '<p class="note">Blessings could not load right now.</p>';
+    }
+  }
+
+  document.getElementById('memory-form').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var st = document.getElementById('mem-status');
+    var body = {
+      title: document.getElementById('mem-title').value.trim(),
+      text: document.getElementById('mem-text').value.trim(),
+      contributorName: document.getElementById('mem-name').value.trim(),
+      mediaType: document.getElementById('mem-type').value,
+      mediaUrl: document.getElementById('mem-url').value.trim()
+    };
+    if (!body.title || !body.text) { st.textContent = 'Add a title and the memory itself.'; return; }
+    st.textContent = 'Adding\u2026';
+    try {
+      var r = await fetch('/api/admin/memories', { method: 'POST', headers: headers(), body: JSON.stringify(body) });
+      var data = await r.json().catch(function () { return {}; });
+      if (r.status === 401) { token = ''; sessionStorage.removeItem(KEY); showPanel(false); return; }
+      if (!r.ok) { st.textContent = data.error || 'That did not save — please try again.'; return; }
+      document.getElementById('mem-title').value = '';
+      document.getElementById('mem-text').value = '';
+      document.getElementById('mem-url').value = '';
+      st.textContent = 'Added — it is on Joe\u2019s page now.';
+      loadMemories();
+    } catch (err) {
+      st.textContent = 'That did not save — please try again.';
+    }
+  });
+
+  document.addEventListener('click', async function (e) {
+    var delMem = e.target.closest('[data-del-memory]');
+    var delBless = e.target.closest('[data-del-blessing]');
+    if (!delMem && !delBless) return;
+    var url = delMem ? '/api/admin/memories/' + encodeURIComponent(delMem.dataset.delMemory)
+                     : '/api/admin/blessings/' + encodeURIComponent(delBless.dataset.delBlessing);
+    try {
+      var r = await fetch(url, { method: 'DELETE', headers: headers() });
+      if (r.status === 401) { token = ''; sessionStorage.removeItem(KEY); showPanel(false); return; }
+      if (!r.ok) { alert('That did not delete — please try again.'); return; }
+      if (delMem) loadMemories(); else loadBlessings();
+    } catch (err) {
+      alert('That did not delete — please try again.');
+    }
+  });
+
+  if (token) showPanel(true);
+})();
+</script>
+</body>
+</html>

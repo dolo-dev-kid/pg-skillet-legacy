@@ -1,6 +1,12 @@
 // PG Skillet legacy — config. Port = PORT or 3000; db name via
 // MONGO_DB_NAME, default 'pg-skillet-legacy' on the shared Tap In
 // Atlas cluster.
+//
+// Family admin (Seantice Fuller): ADMIN_PIN is the personal PIN she
+// signs in with at /admin. There is NO working default — if ADMIN_PIN
+// is unset, admin login is refused outright (see src/auth.js).
+// JWT_SECRET signs the admin session token; set a fresh random one in
+// production, never reuse another app's secret.
 function envInt(name, fallback) {
   const v = parseInt(process.env[name], 10);
   return Number.isFinite(v) ? v : fallback;
@@ -11,8 +17,15 @@ const config = {
   mongoUri: process.env.MONGODB_URI || '',
   mongoDbName: process.env.MONGO_DB_NAME || 'pg-skillet-legacy',
   publicUrl: (process.env.PUBLIC_URL || 'https://pg-skillet-legacy.onrender.com').replace(/\/$/, ''),
+  adminPin: process.env.ADMIN_PIN || '',
+  jwtSecret: process.env.JWT_SECRET || 'pg-skillet-legacy-dev-secret-change-me',
+  jwtExpiresIn: '7d',
 };
 
 if (!config.mongoUri) console.warn('[pg-skillet-legacy] WARNING: MONGODB_URI is not set');
+if (!config.adminPin) console.warn('[pg-skillet-legacy] WARNING: ADMIN_PIN is not set — family admin login is disabled until Wesley sets one');
+if (config.jwtSecret === 'pg-skillet-legacy-dev-secret-change-me') {
+  console.warn('[pg-skillet-legacy] WARNING: using dev JWT_SECRET — set a real one in production');
+}
 
 module.exports = config;

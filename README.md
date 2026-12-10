@@ -33,6 +33,34 @@ MONGODB_URI='mongodb+srv://...' MONGO_DB_NAME=pg-skillet-legacy node server.js
 - `GET /health` — `{"ok":true,"db":"connected"|"disconnected","app":"pg-skillet-legacy"}`
 - `GET /api/blessings` — blessings, newest first
 - `POST /api/blessings` — `{ "name", "message" }`, both required
+- `GET /api/memories` — Family Memories, newest first
+
+## Family admin (Seantice Fuller)
+
+Seantice has her own personal admin at **/admin** — she signs in with a
+family PIN and can add Family Memories (photos, footage, family films,
+stories from the family's phones) and remove blessings that don't belong.
+
+- `GET /admin` — the admin page (PIN login, then the panel)
+- `POST /api/admin/login` — `{ "pin" }` → `{ "token" }` (7-day session)
+- `GET /api/admin/memories` — memories, newest first (admin only)
+- `POST /api/admin/memories` — `{ "title", "text", "contributorName?", "mediaType?", "mediaUrl?" }` (admin only; title + text required; mediaType is `photo`, `video`, or `memory`; mediaUrl optional but must start with http:// or https://)
+- `DELETE /api/admin/memories/:id` — admin only
+- `GET /api/admin/blessings` — blessings, newest first (admin only)
+- `DELETE /api/admin/blessings/:id` — admin only
+
+**No file uploads.** Render's disk is ephemeral and there is no storage
+bucket wired up, so memories link out: Seantice pastes a link to the
+photo or video from Google Photos, Google Drive, or YouTube. The admin
+page says this plainly.
+
+**Env (set on Render before this goes live):**
+
+- `ADMIN_PIN` — the PIN Seantice signs in with. Pick one only Wesley
+  and Seantice know. No working default: if it is empty, admin login
+  is refused.
+- `JWT_SECRET` — fresh random secret for the admin session token.
+  Never reuse another app's secret.
 
 The server starts and serves the page even if Mongo is briefly down;
 blessings answer with a clear error until the database is back.
@@ -42,4 +70,5 @@ blessings answer with a clear error until the database is back.
 Render free web service (Oregon), Node, `npm install` / `node server.js`,
 auto-deploy from `main`. Env: `MONGODB_URI` (shared Tap In Atlas
 cluster), `MONGO_DB_NAME=pg-skillet-legacy`, `PUBLIC_URL` set to the
-Render URL.
+Render URL, plus `ADMIN_PIN` and `JWT_SECRET` for the family admin
+(see above).

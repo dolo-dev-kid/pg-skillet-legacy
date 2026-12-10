@@ -8,6 +8,8 @@
 // Mongo (db 'pg-skillet-legacy' on the shared Tap In Atlas cluster).
 // The GoFundMe section is a placeholder on purpose — the family is
 // choosing the right person to receive it, and no link exists yet.
+// Family admin: Seantice Fuller signs in with a personal PIN at
+// /admin (ADMIN_PIN env) to add Family Memories and remove blessings.
 require('dotenv').config();
 const express = require('express');
 const path = require('path');
@@ -29,6 +31,14 @@ app.get('/health', (req, res) => res.json(healthPayload()));
 app.get('/api/health', (req, res) => res.json(healthPayload()));
 
 app.use('/api', require('./src/routes/blessings'));
+app.use('/api', require('./src/routes/memories'));
+app.use('/api/admin', require('./src/routes/admin'));
+
+// Family admin page — explicit route so /admin serves admin.html
+// (express.static would not map a bare /admin path to the file).
+app.get('/admin', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'admin.html'));
+});
 
 // Page fallback — everything else serves the legacy page.
 app.get('*', (req, res) => {
