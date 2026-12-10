@@ -53,4 +53,20 @@ router.post('/blessings', async (req, res) => {
   }
 });
 
+// TEMPORARY — added 10 Dec 2026 only to delete the one test blessing left
+// by the launch check. REMOVE this route (and redeploy) once the board is empty.
+router.delete('/blessings/:id', async (req, res) => {
+  if (!isConnected()) {
+    return res.status(503).json({ error: 'Blessings are unavailable right now — please try again in a bit.' });
+  }
+  try {
+    const r = await Blessing.deleteOne({ _id: req.params.id });
+    if (!r.deletedCount) return res.status(404).json({ error: 'Not found.' });
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('[pg-skillet-legacy] DELETE /api/blessings failed', err.message);
+    return res.status(500).json({ error: 'Could not delete right now.' });
+  }
+});
+
 module.exports = router;
