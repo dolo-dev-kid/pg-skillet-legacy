@@ -8,8 +8,9 @@
 // Mongo (db 'pg-skillet-legacy' on the shared Tap In Atlas cluster).
 // The GoFundMe section is a placeholder on purpose — the family is
 // choosing the right person to receive it, and no link exists yet.
-// Family admin: Seantice Fuller signs in with a personal PIN at
-// /admin (ADMIN_PIN env) to add Family Memories and remove blessings.
+// Family admin: Seantice Fuller (head administrator) signs in with
+// her personal PIN at /admin (ADMIN_PIN env); Wesley signs in with
+// his own OWNER_PIN. Both add Family Memories and remove blessings.
 require('dotenv').config();
 const express = require('express');
 const path = require('path');

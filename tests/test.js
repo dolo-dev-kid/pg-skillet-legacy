@@ -17,6 +17,7 @@ const { MongoMemoryServer } = require('mongodb-memory-server');
 // at require time.
 process.env.JWT_SECRET = 'test-only-jwt-secret';
 process.env.ADMIN_PIN = 'TEST-PIN-1234';
+process.env.OWNER_PIN = 'TEST-OWNER-5678';
 process.env.PORT = '0';
 
 // mongodb-memory-server defaults its data dir to /tmp (a 512 MB tmpfs
@@ -108,7 +109,15 @@ test('admin login gating: wrong PIN 401, empty PIN 401, correct PIN 200 with tok
   assert.equal(good.status, 200);
   const body = await good.json();
   assert.ok(body.token, 'login returns a token');
+  assert.equal(body.role, 'family-admin');
   adminToken = body.token;
+
+  // Owner PIN signs in too, with its own role.
+  const owner = await login('TEST-OWNER-5678');
+  assert.equal(owner.status, 200);
+  const ownerBody = await owner.json();
+  assert.ok(ownerBody.token, 'owner login returns a token');
+  assert.equal(ownerBody.role, 'owner');
 
   // No token at all -> 401 on every admin route.
   for (const url of [`${base}/api/admin/blessings`, `${base}/api/admin/memories`]) {
@@ -130,6 +139,20 @@ test('admin login refused when ADMIN_PIN is unset', async () => {
   try {
     const r = await login('TEST-PIN-1234');
     assert.equal(r.status, 401);
+  } finally {
+    config.adminPin = saved;
+  }
+});
+
+test('owner PIN keeps working when ADMIN_PIN is unset', async () => {
+  const config = require('../src/config');
+  const saved = config.adminPin;
+  config.adminPin = '';
+  try {
+    const r = await login('TEST-OWNER-5678');
+    assert.equal(r.status, 200);
+    const body = await r.json();
+    assert.equal(body.role, 'owner');
   } finally {
     config.adminPin = saved;
   }

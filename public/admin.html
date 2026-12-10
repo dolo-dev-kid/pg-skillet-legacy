@@ -58,6 +58,7 @@
         <h2 style="flex:1;">Add a Family Memory</h2>
         <button class="btn ghost" id="signout-btn" type="button">Sign out</button>
       </div>
+      <p class="note" id="panel-role" role="status"></p>
       <p>Add a photo, a video, or a story from Joe&rsquo;s life &mdash; the things only the family has.</p>
       <p class="note">Paste a link to the photo or video &mdash; from Google Photos, Google Drive, or YouTube. Files can&rsquo;t be uploaded here, so share a link to where the photo or video already lives. Anyone who opens the page can follow the link to see it.</p>
       <form id="memory-form" class="card">
@@ -132,6 +133,9 @@
       if (!r.ok) { st.textContent = data.error || 'That PIN did not work.'; return; }
       token = data.token;
       sessionStorage.setItem(KEY, token);
+      var roleLabel = data.role === 'owner' ? 'Owner — Dolo45' : 'Head Administrator — Seantice';
+      sessionStorage.setItem('pg-legacy-admin-role', roleLabel);
+      document.getElementById('panel-role').textContent = 'Signed in as ' + roleLabel + '.';
       document.getElementById('pin').value = '';
       st.textContent = '';
       showPanel(true);
@@ -143,6 +147,8 @@
   document.getElementById('signout-btn').addEventListener('click', function () {
     token = '';
     sessionStorage.removeItem(KEY);
+    sessionStorage.removeItem('pg-legacy-admin-role');
+    document.getElementById('panel-role').textContent = '';
     showPanel(false);
   });
 
@@ -231,7 +237,11 @@
     }
   });
 
-  if (token) showPanel(true);
+  if (token) {
+    var savedRole = sessionStorage.getItem('pg-legacy-admin-role');
+    if (savedRole) document.getElementById('panel-role').textContent = 'Signed in as ' + savedRole + '.';
+    showPanel(true);
+  }
 })();
 </script>
 </body>

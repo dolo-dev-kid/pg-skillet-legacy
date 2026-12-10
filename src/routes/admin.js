@@ -8,10 +8,9 @@
 // Every route except login requires the admin JWT (see src/auth.js).
 // The PIN is never logged and never echoed back.
 const express = require('express');
-const config = require('../config');
 const { Blessing, Memory, MEDIA_TYPES } = require('../models');
 const { isConnected } = require('../db');
-const { adminEnabled, signAdminToken, requireAdmin } = require('../auth');
+const { signAdminToken, requireAdmin, checkPin } = require('../auth');
 
 const router = express.Router();
 
@@ -43,10 +42,11 @@ function needDb(res) {
 // same 401 — never say which one it was.
 router.post('/login', (req, res) => {
   const pin = typeof req.body?.pin === 'string' ? req.body.pin : '';
-  if (!adminEnabled() || !pin || pin !== config.adminPin) {
+  const role = checkPin(pin);
+  if (!role) {
     return res.status(401).json({ error: 'That PIN did not work.' });
   }
-  return res.json({ token: signAdminToken() });
+  return res.json({ token: signAdminToken(role), role });
 });
 
 router.get('/blessings', requireAdmin, async (req, res) => {
