@@ -115,6 +115,29 @@
     </section>
 
     <section>
+      <h2>Go Live</h2>
+      <p>For the Celebration of Life livestream. Open the link, sign in, then tap Go Live. These links only show here in the family admin &mdash; never on Joe&rsquo;s public page.</p>
+      <div class="card">
+        <div class="row" style="margin-bottom:12px;">
+          <a class="btn" href="https://tap-in-cakt.onrender.com" target="_blank" rel="noopener">Go Live on Tap In</a>
+          <span class="note">Open Tap In, sign in, then tap Go Live.</span>
+        </div>
+        <div class="row" style="margin-bottom:12px;">
+          <a class="btn" href="https://facebook.com/pg.skillet" target="_blank" rel="noopener">Go Live on PG&rsquo;s Facebook page</a>
+          <span class="note">Damo runs this page &mdash; open it, then go live from the page.</span>
+        </div>
+      </div>
+      <form id="golive-form" class="card" style="margin-top:12px;">
+        <label>Your other channels (up to 3)</label>
+        <p class="note">Add the places you want to livestream to &mdash; your own pages or channels. Only filled-in ones show as buttons below.</p>
+        <div id="golive-rows"></div>
+        <div><button class="btn" type="submit">Save Go Live links</button></div>
+        <div id="golive-status" class="note" role="status"></div>
+      </form>
+      <div id="golive-buttons" style="margin-top:12px;"></div>
+    </section>
+
+    <section>
       <h2>Tap In sync</h2>
       <p>When something new goes on Joe&rsquo;s page &mdash; a blessing, a family memory, or a change to the support links &mdash; it is queued here to go out on Tap In too, so the family only has to manage this one page. Tap In posts go out through the daily Tap In run as Dolo45.</p>
       <form id="announce-form" class="card">
@@ -146,7 +169,7 @@
   function showPanel(show) {
     loginSection.classList.toggle('hidden', show);
     panel.classList.toggle('hidden', !show);
-    if (show) { loadMemories(); loadBlessings(); loadSupport(); loadSync(); }
+    if (show) { loadMemories(); loadBlessings(); loadSupport(); loadGoLive(); loadSync(); }
   }
 
   function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
@@ -304,6 +327,72 @@
       if (!r.ok) { st.textContent = data.error || 'That did not save — please try again.'; return; }
       st.textContent = 'Saved — the page now shows only the ways you filled in.';
       loadSync();
+    } catch (err) {
+      st.textContent = 'That did not save — please try again.';
+    }
+  });
+
+  // Go Live links (Damo's own livestream destinations)
+  function goLiveRow(label, url) {
+    var wrap = document.createElement('div');
+    wrap.className = 'row';
+    wrap.style.marginBottom = '8px';
+    wrap.innerHTML = '<input type="text" maxlength="80" placeholder="Channel name, e.g. Your other channel 1" style="flex:1;min-width:140px;" value="' + esc(label || '') + '">' +
+      '<input type="url" maxlength="1000" placeholder="https://&hellip;" style="flex:2;min-width:200px;" value="' + esc(url || '') + '">';
+    return wrap;
+  }
+
+  function readGoLiveRows() {
+    var rows = [];
+    document.querySelectorAll('#golive-rows .row').forEach(function (row) {
+      var inputs = row.querySelectorAll('input');
+      var label = inputs[0].value.trim();
+      var url = inputs[1].value.trim();
+      if (url) rows.push({ label: label, url: url });
+    });
+    return rows;
+  }
+
+  function renderGoLiveButtons(links) {
+    var box = document.getElementById('golive-buttons');
+    var set = (Array.isArray(links) ? links : []).filter(function (l) { return l && l.url; });
+    if (!set.length) {
+      box.innerHTML = '<p class="note">No other channels set yet.</p>';
+      return;
+    }
+    box.innerHTML = '<div class="row">' + set.map(function (l) {
+      return '<a class="btn" href="' + esc(l.url) + '" target="_blank" rel="noopener">' + esc(l.label || l.url) + '</a>';
+    }).join('') + '</div>';
+  }
+
+  async function loadGoLive() {
+    try {
+      var r = await fetch('/api/admin/golive', { headers: headers() });
+      if (r.status === 401) { token = ''; sessionStorage.removeItem(KEY); showPanel(false); return; }
+      var data = await r.json();
+      var box = document.getElementById('golive-rows');
+      box.innerHTML = '';
+      var saved = Array.isArray(data.links) ? data.links : [];
+      for (var i = 0; i < 3; i++) {
+        box.appendChild(goLiveRow(saved[i] ? saved[i].label : '', saved[i] ? saved[i].url : ''));
+      }
+      renderGoLiveButtons(saved);
+    } catch (err) {
+      document.getElementById('golive-status').textContent = 'Go Live links could not load right now.';
+    }
+  }
+
+  document.getElementById('golive-form').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var st = document.getElementById('golive-status');
+    st.textContent = 'Saving\u2026';
+    try {
+      var r = await fetch('/api/admin/golive', { method: 'PUT', headers: headers(), body: JSON.stringify({ links: readGoLiveRows() }) });
+      var data = await r.json().catch(function () { return {}; });
+      if (r.status === 401) { token = ''; sessionStorage.removeItem(KEY); showPanel(false); return; }
+      if (!r.ok) { st.textContent = data.error || 'That did not save — please try again.'; return; }
+      st.textContent = 'Saved.';
+      renderGoLiveButtons(data.links || []);
     } catch (err) {
       st.textContent = 'That did not save — please try again.';
     }

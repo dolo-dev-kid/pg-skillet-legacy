@@ -268,6 +268,62 @@ test('support links: public GET starts empty; Damo PUT round-trip; validation 40
   assert.deepEqual(clearedPub, {}, 'public support is empty again after clearing');
 });
 
+test('go live links: admin GET starts empty; Damo PUT round-trip; validation 400s; 401 without token; admin page has the Go Live section, public page does not', async () => {
+  const empty = await (await fetch(`${base}/api/admin/golive`, { headers: headersWith(damoToken) })).json();
+  assert.deepEqual(empty, { links: [] }, 'go live links start empty');
+
+  // 401 without a token.
+  const noToken = await fetch(`${base}/api/admin/golive`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ links: [{ label: 'Test', url: 'https://example.com/live' }] }),
+  });
+  assert.equal(noToken.status, 401);
+
+  // Validation failures (as Damo).
+  const badCases = [
+    [{ links: 'not-a-list' }, 'links not a list'],
+    [{ links: [{ label: 'A', url: 'https://a.example' }, { label: 'B', url: 'https://b.example' }, { label: 'C', url: 'https://c.example' }, { label: 'D', url: 'https://d.example' }] }, 'more than 3 links'],
+    [{ links: [{ label: 'x'.repeat(81), url: 'https://example.com/live' }] }, 'label over 80 chars'],
+    [{ links: [{ label: 'Test', url: 'not-a-url' }] }, 'non-http url'],
+    [{ links: [{ label: '<bad>', url: 'https://example.com/live' }] }, 'angle brackets in label'],
+    [{ links: [{ label: 'Test', url: 'https://example.com/<live>' }] }, 'angle brackets in url'],
+  ];
+  for (const [payload, why] of badCases) {
+    const r = await fetch(`${base}/api/admin/golive`, {
+      method: 'PUT', headers: headersWith(damoToken), body: JSON.stringify(payload),
+    });
+    assert.equal(r.status, 400, why);
+  }
+
+  // Save two links, then clear back to empty.
+  const saved = await fetch(`${base}/api/admin/golive`, {
+    method: 'PUT', headers: headersWith(damoToken),
+    body: JSON.stringify({ links: [{ label: 'My channel', url: 'https://example.com/live' }, { label: 'Second', url: 'https://second.example/live' }] }),
+  });
+  assert.equal(saved.status, 200);
+  const savedBody = await saved.json();
+  assert.equal(savedBody.links.length, 2);
+  assert.equal(savedBody.links[0].label, 'My channel');
+
+  const cleared = await fetch(`${base}/api/admin/golive`, {
+    method: 'PUT', headers: headersWith(damoToken),
+    body: JSON.stringify({ links: [] }),
+  });
+  assert.equal(cleared.status, 200);
+  assert.deepEqual(await cleared.json(), { links: [] });
+
+  // Admin page has the Go Live section with both fixed links;
+  // the public page does not.
+  const adminHtml = await (await fetch(`${base}/admin`)).text();
+  assert.match(adminHtml, /Go Live/);
+  assert.match(adminHtml, /tap-in-cakt\.onrender\.com/);
+  assert.match(adminHtml, /facebook\.com\/pg\.skillet/);
+  assert.match(adminHtml, /id="golive-form"/);
+  const page = await (await fetch(`${base}/`)).text();
+  assert.doesNotMatch(page, /id="golive-form"/);
+});
+
 test('public page renders the Support Damo & the Kids section; admin page has the support form, Tap In sync section, and Damo role label', async () => {
   const page = await (await fetch(`${base}/`)).text();
   assert.match(page, /id="support"/);

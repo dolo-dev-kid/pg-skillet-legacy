@@ -8,10 +8,12 @@
 //   DELETE /api/admin/memories/:id
 //   GET    /api/admin/support — the support links as saved (incl. empty fields)
 //   PUT    /api/admin/support — { cashApp?, zelle?, venmo?, paypal?, applePay?, crypto? [{ label, address }] }
+//   GET    /api/admin/golive — Damo's own livestream destinations (up to 3)
+//   PUT    /api/admin/golive — { links? [{ label, url }] }
 // Every route except login requires the admin JWT (see src/auth.js).
 // The PIN is never logged and never echoed back.
 const express = require('express');
-const { Blessing, Memory, SupportLinks, TapInSync, MEDIA_TYPES } = require('../models');
+const { Blessing, Memory, SupportLinks, GoLiveLinks, TapInSync, MEDIA_TYPES } = require('../models');
 const { isConnected } = require('../db');
 const config = require('../config');
 const { signAdminToken, requireAdmin, checkPin } = require('../auth');
@@ -264,6 +266,60 @@ router.put('/support', requireAdmin, async (req, res) => {
   } catch (err) {
     console.error('[pg-skillet-legacy] PUT /api/admin/support failed', err.message);
     return res.status(500).json({ error: 'Those support links did not save — please try again.' });
+  }
+});
+
+// Go Live links — Damo's own livestream destinations (up to 3).
+// Admin-only, never public, never queued to Tap In.
+function goLiveDocShape(doc) {
+  return {
+    links: (Array.isArray(doc && doc.links) ? doc.links : []).map((l) => ({
+      label: l.label || '',
+      url: l.url || '',
+    })),
+  };
+}
+
+router.get('/golive', requireAdmin, async (req, res) => {
+  if (needDb(res)) return;
+  try {
+    const doc = await GoLiveLinks.findOne({ key: 'golive' }).lean();
+    return res.json(goLiveDocShape(doc || {}));
+  } catch (err) {
+    console.error('[pg-skillet-legacy] GET /api/admin/golive failed', err.message);
+    return res.status(500).json({ error: 'Could not load Go Live links right now.' });
+  }
+});
+
+router.put('/golive', requireAdmin, async (req, res) => {
+  if (needDb(res)) return;
+  const body = req.body || {};
+  if (!Array.isArray(body.links)) {
+    return res.status(400).json({ error: 'Go Live links must be a list.' });
+  }
+  if (body.links.length > 3) {
+    return res.status(400).json({ error: 'Keep it to 3 other channels or fewer.' });
+  }
+  const links = [];
+  for (const entry of body.links) {
+    const label = typeof entry.label === 'string' ? entry.label.trim() : '';
+    const url = typeof entry.url === 'string' ? entry.url.trim() : '';
+    if (label.length > 80) return res.status(400).json({ error: 'Keep a channel name to 80 characters or fewer.' });
+    if (url.length > 1000) return res.status(400).json({ error: 'That link is too long.' });
+    if (url && !/^https?:\/\/\S+$/i.test(url)) return res.status(400).json({ error: 'Each channel link must start with http:// or https://.' });
+    if (/[<>]/.test(label) || /[<>]/.test(url)) return res.status(400).json({ error: 'That value is not allowed.' });
+    if (url) links.push({ label, url });
+  }
+  try {
+    const saved = await GoLiveLinks.findOneAndUpdate(
+      { key: 'golive' },
+      { links, updatedAt: new Date() },
+      { upsert: true, new: true, setDefaultsOnInsert: true },
+    ).lean();
+    return res.json(goLiveDocShape(saved));
+  } catch (err) {
+    console.error('[pg-skillet-legacy] PUT /api/admin/golive failed', err.message);
+    return res.status(500).json({ error: 'Those Go Live links did not save — please try again.' });
   }
 });
 

@@ -52,6 +52,23 @@ const supportLinksSchema = new mongoose.Schema({
 
 const SupportLinks = mongoose.models.SupportLinks || mongoose.model('SupportLinks', supportLinksSchema, 'support_links');
 
+// GoLiveLinks: Damo's livestream destinations for the Celebration of
+// Life — up to 3 of her own channels (label + URL). Admin-only; never
+// shown on the public page. Tap In and PG's Facebook page are fixed
+// buttons in the panel, not stored here. Everything starts EMPTY.
+const goLiveLinkSchema = new mongoose.Schema({
+  label: { type: String, trim: true, maxlength: 80, default: '' },
+  url: { type: String, trim: true, maxlength: 1000, default: '' },
+}, { _id: false });
+
+const goLiveLinksSchema = new mongoose.Schema({
+  key: { type: String, required: true, unique: true, default: 'golive' },
+  links: { type: [goLiveLinkSchema], default: [] },
+  updatedAt: { type: Date, default: Date.now },
+});
+
+const GoLiveLinks = mongoose.models.GoLiveLinks || mongoose.model('GoLiveLinks', goLiveLinksSchema, 'golive_links');
+
 // TapInSync: the outbox for Tap In. When something meaningful
 // happens on the legacy page — a new blessing, a new family memory,
 // a change to the support links, or an announcement queued from
@@ -80,4 +97,4 @@ const TapInSync = mongoose.models.TapInSync || mongoose.model('TapInSync', tapIn
 const Blessing = mongoose.models.Blessing || mongoose.model('Blessing', blessingSchema, 'blessings');
 const Memory = mongoose.models.Memory || mongoose.model('Memory', memorySchema, 'memories');
 
-module.exports = { Blessing, Memory, SupportLinks, TapInSync, TAPIN_SYNC_KINDS, MEDIA_TYPES };
+module.exports = { Blessing, Memory, SupportLinks, GoLiveLinks, TapInSync, TAPIN_SYNC_KINDS, MEDIA_TYPES };
