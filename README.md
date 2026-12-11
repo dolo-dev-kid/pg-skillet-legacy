@@ -47,7 +47,7 @@ and edit the support links for Damo and the kids.
 - `GET /admin` — the admin page (PIN login, then the panel)
 - `POST /api/admin/login` — `{ "pin" }` → `{ "token" }` (7-day session)
 - `GET /api/admin/memories` — memories, newest first (admin only)
-- `POST /api/admin/memories` — `{ "title", "text", "contributorName?", "mediaType?", "mediaUrl?" }` (admin only; title + text required; mediaType is `photo`, `video`, or `memory`; mediaUrl optional but must start with http:// or https://)
+- `POST /api/admin/memories` — `{ "title", "text", "contributorName?", "mediaType?", "mediaUrl?" }` (admin only; title + text required; mediaType is `photo`, `video`, or `memory`; mediaUrl optional but must start with http:// or https://). The admin panel's "Add a video or memory" form is link-based: Damo or Seantice pastes a YouTube, Facebook, Google Photos, or Google Drive link. On the public page a video memory with a YouTube link plays inline as an embed; other video links open where they live. No add controls exist on the public page — adding is admin-only.
 - `DELETE /api/admin/memories/:id` — admin only
 - `GET /api/admin/blessings` — blessings, newest first (admin only)
 - `DELETE /api/admin/blessings/:id` — admin only

@@ -419,6 +419,51 @@ test('tapin sync: blessing, memory, and support changes queue pending items; ide
   assert.equal(delMem.status, 200);
 });
 
+test('damo can add a video memory: link-based, shows publicly, deletes clean', async () => {
+  // Damo adds a video memory (a real PG Skillet YouTube link, already
+  // on the page's catalog — nothing invented).
+  const created = await fetch(`${base}/api/admin/memories`, {
+    method: 'POST', headers: headersWith(damoToken),
+    body: JSON.stringify({
+      title: 'Damo video test',
+      text: 'A test video memory from Damo.',
+      contributorName: 'Damo',
+      mediaType: 'video',
+      mediaUrl: 'https://www.youtube.com/watch?v=e49CyDj1bMU',
+    }),
+  });
+  assert.equal(created.status, 201);
+  const body = await created.json();
+  assert.equal(body.mediaType, 'video');
+  assert.equal(body.contributorName, 'Damo');
+  assert.equal(body.mediaUrl, 'https://www.youtube.com/watch?v=e49CyDj1bMU');
+
+  // It shows on the public list right away.
+  const pub = await (await fetch(`${base}/api/memories`)).json();
+  assert.ok(pub.some((m) => m.id === body.id && m.title === 'Damo video test' && m.mediaType === 'video'));
+
+  // The public page embeds YouTube video memories inline.
+  const page = await (await fetch(`${base}/`)).text();
+  assert.match(page, /youTubeEmbed/);
+  assert.match(page, /Watch on YouTube/);
+
+  // And the admin panel has the video-first form — nothing to add
+  // lives on the public page.
+  const adminHtml = await (await fetch(`${base}/admin`)).text();
+  assert.match(adminHtml, /Add a video or memory/);
+  assert.match(adminHtml, /A video \(YouTube, Facebook, or Drive link\)/);
+  assert.match(adminHtml, /Shared by \(who it is from\)/);
+  assert.doesNotMatch(page, /id="memory-form"/);
+
+  // Delete it again — the test entry leaves nothing behind.
+  const del = await fetch(`${base}/api/admin/memories/${body.id}`, {
+    method: 'DELETE', headers: headersWith(damoToken),
+  });
+  assert.equal(del.status, 200);
+  const after = await (await fetch(`${base}/api/memories`)).json();
+  assert.ok(!after.some((m) => m.id === body.id));
+});
+
 test('memories: create/list/delete as admin; validation 400s; public list', async () => {
   // Public list starts empty.
   const empty = await (await fetch(`${base}/api/memories`)).json();

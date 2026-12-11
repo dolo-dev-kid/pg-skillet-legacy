@@ -55,28 +55,28 @@
   <div id="panel" class="hidden">
     <section>
       <div class="row" style="justify-content: space-between;">
-        <h2 style="flex:1;">Add a Family Memory</h2>
+        <h2 style="flex:1;">Add a video or memory</h2>
         <button class="btn ghost" id="signout-btn" type="button">Sign out</button>
       </div>
       <p class="note" id="panel-role" role="status"></p>
-      <p>Add a photo, a video, or a story from Joe&rsquo;s life &mdash; the things only the family has.</p>
-      <p class="note">Paste a link to the photo or video &mdash; from Google Photos, Google Drive, or YouTube. Files can&rsquo;t be uploaded here, so share a link to where the photo or video already lives. Anyone who opens the page can follow the link to see it.</p>
+      <p>Add a video or a memory &mdash; his battles, the kids&rsquo; videos, home videos from your phone, or a story only the family has. It goes straight onto Joe&rsquo;s page for everyone to see.</p>
+      <p class="note">Paste the link to the video or photo &mdash; a YouTube or Facebook video link, or a Google Photos or Google Drive link. Files can&rsquo;t be uploaded here, so share a link to where the video or photo already lives. YouTube videos play right on the page; other links open where they live.</p>
       <form id="memory-form" class="card">
         <label for="mem-title">Title</label>
         <input id="mem-title" type="text" maxlength="120" placeholder="e.g. Joe at the family cookout" required>
         <label for="mem-text">The memory</label>
         <textarea id="mem-text" rows="4" maxlength="2000" placeholder="Tell the story&hellip;" required></textarea>
-        <label for="mem-name">Shared by</label>
+        <label for="mem-name">Shared by (who it is from)</label>
         <input id="mem-name" type="text" maxlength="80" value="Seantice">
         <label for="mem-type">What is it?</label>
         <select id="mem-type">
-          <option value="memory">A story / memory (words only)</option>
+          <option value="video">A video (YouTube, Facebook, or Drive link)</option>
           <option value="photo">A photo</option>
-          <option value="video">A video</option>
+          <option value="memory">A story / memory (words only)</option>
         </select>
-        <label for="mem-url">Link to the photo or video (optional for stories)</label>
+        <label for="mem-url">Link to the video or photo (optional for stories)</label>
         <input id="mem-url" type="url" maxlength="1000" placeholder="https://&hellip;">
-        <div><button class="btn" type="submit">Add memory</button></div>
+        <div><button class="btn" type="submit">Add video / memory</button></div>
         <div id="mem-status" class="note" role="status"></div>
       </form>
     </section>
