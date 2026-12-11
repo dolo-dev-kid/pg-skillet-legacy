@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Family Admin — PG Skillet Legacy</title>
-<meta name="description" content="Family admin for the PG Skillet legacy page. Seantice Fuller adds family memories and removes blessings.">
+<meta name="description" content="Family admin for the PG Skillet legacy page. Seantice Fuller and Damo add family memories, remove blessings, and edit the support links for Damo and the kids.">
 <style>
   :root { --gold: #d4af37; --gold-dim: #9a7b24; --bg: #0c0c0e; --card: #16161a; --line: #2a2a30; --text: #f2ede3; --muted: #a9a49a; }
   * { box-sizing: border-box; }
@@ -38,7 +38,7 @@
 <body>
 <header>
   <h1>FAMILY ADMIN</h1>
-  <p>PG Skillet Legacy &mdash; for Seantice Fuller and the Fuller family</p>
+  <p>PG Skillet Legacy &mdash; for Seantice Fuller, Damo, and the Fuller family</p>
 </header>
 <main>
   <section id="login-section">
@@ -91,6 +91,42 @@
       <p class="note">If a blessing doesn&rsquo;t belong here, you can remove it. That only takes it off this page.</p>
       <div id="bless-admin-list"><p class="note">Loading&hellip;</p></div>
     </section>
+
+    <section>
+      <h2>Support Damo &amp; the Kids</h2>
+      <p>These are the ways people can send money to Damo and Joe&rsquo;s kids. Only fill in what you actually use &mdash; anything left blank simply does not show on the page. Put your own handles and addresses here, exactly as people should send to them.</p>
+      <form id="support-form" class="card">
+        <label for="sup-cashapp">Cash App</label>
+        <input id="sup-cashapp" type="text" maxlength="200" placeholder="$Damo or a cash.app link">
+        <label for="sup-zelle">Zelle</label>
+        <input id="sup-zelle" type="text" maxlength="200" placeholder="Email or phone number for Zelle">
+        <label for="sup-venmo">Venmo</label>
+        <input id="sup-venmo" type="text" maxlength="200" placeholder="@Damo or a venmo.com link">
+        <label for="sup-paypal">PayPal</label>
+        <input id="sup-paypal" type="text" maxlength="200" placeholder="PayPal handle or a paypal.me link">
+        <label for="sup-applepay">Apple Pay</label>
+        <input id="sup-applepay" type="text" maxlength="200" placeholder="Phone number or email for Apple Pay">
+        <label>Crypto wallets (up to 5)</label>
+        <div id="crypto-rows"></div>
+        <div><button class="btn ghost" id="crypto-add-btn" type="button">Add a crypto wallet</button></div>
+        <div><button class="btn" type="submit">Save support links</button></div>
+        <div id="sup-status" class="note" role="status"></div>
+      </form>
+    </section>
+
+    <section>
+      <h2>Tap In sync</h2>
+      <p>When something new goes on Joe&rsquo;s page &mdash; a blessing, a family memory, or a change to the support links &mdash; it is queued here to go out on Tap In too, so the family only has to manage this one page. Tap In posts go out through the daily Tap In run as Dolo45.</p>
+      <form id="announce-form" class="card">
+        <label for="ann-text">Post an update to Tap In (for tribute or funeral changes, or anything else)</label>
+        <textarea id="ann-text" rows="3" maxlength="500" placeholder="e.g. Funeral details updated — viewing 1 PM, service 2 PM, Sunday in Charlotte." required></textarea>
+        <label for="ann-url">Link to include (optional)</label>
+        <input id="ann-url" type="url" maxlength="1000" placeholder="https://&hellip;">
+        <div><button class="btn" type="submit">Queue for Tap In</button></div>
+        <div id="ann-status" class="note" role="status"></div>
+      </form>
+      <div id="sync-list" style="margin-top:16px;"><p class="note">Loading&hellip;</p></div>
+    </section>
   </div>
 </main>
 <footer>
@@ -110,7 +146,7 @@
   function showPanel(show) {
     loginSection.classList.toggle('hidden', show);
     panel.classList.toggle('hidden', !show);
-    if (show) { loadMemories(); loadBlessings(); }
+    if (show) { loadMemories(); loadBlessings(); loadSupport(); loadSync(); }
   }
 
   function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
@@ -133,8 +169,13 @@
       if (!r.ok) { st.textContent = data.error || 'That PIN did not work.'; return; }
       token = data.token;
       sessionStorage.setItem(KEY, token);
-      var roleLabel = data.role === 'owner' ? 'Owner — Dolo45' : 'Head Administrator — Seantice';
+      var roleLabel = data.role === 'owner' ? 'Owner — Dolo45'
+        : data.role === 'family-admin-damo' ? 'Family Administrator — Damo'
+        : 'Head Administrator — Seantice';
       sessionStorage.setItem('pg-legacy-admin-role', roleLabel);
+      var whoName = data.role === 'owner' ? 'Dolo45'
+        : data.role === 'family-admin-damo' ? 'Damo' : 'Seantice';
+      document.getElementById('mem-name').value = whoName;
       document.getElementById('panel-role').textContent = 'Signed in as ' + roleLabel + '.';
       document.getElementById('pin').value = '';
       st.textContent = '';
@@ -194,8 +235,126 @@
     }
   }
 
-  document.getElementById('memory-form').addEventListener('submit', async function (e) {
+  // Support links (Damo & the kids)
+  function cryptoRow(label, address) {
+    var wrap = document.createElement('div');
+    wrap.className = 'row';
+    wrap.style.marginBottom = '8px';
+    wrap.innerHTML = '<input type="text" maxlength="40" placeholder="Coin, e.g. Bitcoin" style="flex:1;min-width:120px;" value="' + esc(label || '') + '">' +
+      '<input type="text" maxlength="200" placeholder="Wallet address" style="flex:3;min-width:200px;" value="' + esc(address || '') + '">' +
+      '<button class="btn danger" type="button">Remove</button>';
+    wrap.querySelector('.btn.danger').addEventListener('click', function () { wrap.remove(); });
+    return wrap;
+  }
+
+  function readCryptoRows() {
+    var rows = [];
+    document.querySelectorAll('#crypto-rows .row').forEach(function (row) {
+      var inputs = row.querySelectorAll('input');
+      var label = inputs[0].value.trim();
+      var address = inputs[1].value.trim();
+      if (address) rows.push({ label: label, address: address });
+    });
+    return rows;
+  }
+
+  async function loadSupport() {
+    try {
+      var r = await fetch('/api/admin/support', { headers: headers() });
+      if (r.status === 401) { token = ''; sessionStorage.removeItem(KEY); showPanel(false); return; }
+      var data = await r.json();
+      document.getElementById('sup-cashapp').value = data.cashApp || '';
+      document.getElementById('sup-zelle').value = data.zelle || '';
+      document.getElementById('sup-venmo').value = data.venmo || '';
+      document.getElementById('sup-paypal').value = data.paypal || '';
+      document.getElementById('sup-applepay').value = data.applePay || '';
+      var box = document.getElementById('crypto-rows');
+      box.innerHTML = '';
+      (Array.isArray(data.crypto) ? data.crypto : []).forEach(function (c) {
+        box.appendChild(cryptoRow(c.label, c.address));
+      });
+      if (!box.children.length) box.appendChild(cryptoRow('', ''));
+    } catch (err) {
+      document.getElementById('sup-status').textContent = 'Support links could not load right now.';
+    }
+  }
+
+  document.getElementById('crypto-add-btn').addEventListener('click', function () {
+    var box = document.getElementById('crypto-rows');
+    if (box.querySelectorAll('.row').length >= 5) return;
+    box.appendChild(cryptoRow('', ''));
+  });
+
+  document.getElementById('support-form').addEventListener('submit', async function (e) {
     e.preventDefault();
+    var st = document.getElementById('sup-status');
+    var body = {
+      cashApp: document.getElementById('sup-cashapp').value.trim(),
+      zelle: document.getElementById('sup-zelle').value.trim(),
+      venmo: document.getElementById('sup-venmo').value.trim(),
+      paypal: document.getElementById('sup-paypal').value.trim(),
+      applePay: document.getElementById('sup-applepay').value.trim(),
+      crypto: readCryptoRows()
+    };
+    st.textContent = 'Saving\u2026';
+    try {
+      var r = await fetch('/api/admin/support', { method: 'PUT', headers: headers(), body: JSON.stringify(body) });
+      var data = await r.json().catch(function () { return {}; });
+      if (r.status === 401) { token = ''; sessionStorage.removeItem(KEY); showPanel(false); return; }
+      if (!r.ok) { st.textContent = data.error || 'That did not save — please try again.'; return; }
+      st.textContent = 'Saved — the page now shows only the ways you filled in.';
+      loadSync();
+    } catch (err) {
+      st.textContent = 'That did not save — please try again.';
+    }
+  });
+
+  // Tap In sync queue
+  async function loadSync() {
+    var list = document.getElementById('sync-list');
+    try {
+      var r = await fetch('/api/admin/tapin-sync', { headers: headers() });
+      if (r.status === 401) { token = ''; sessionStorage.removeItem(KEY); showPanel(false); return; }
+      var data = await r.json();
+      if (!Array.isArray(data) || !data.length) {
+        list.innerHTML = '<p class="note">Nothing queued for Tap In yet.</p>';
+        return;
+      }
+      list.innerHTML = data.map(function (it) {
+        var state = it.status === 'posted' ? 'Posted to Tap In' : 'Waiting to go to Tap In';
+        return '<div class="item"><div><span class="who">' + esc(it.kind) + '</span><span class="when">' + esc(when(it.createdAt)) + ' — ' + esc(state) + '</span></div>' +
+          '<div class="what">' + esc(it.text || '') + '</div></div>';
+      }).join('');
+    } catch (err) {
+      list.innerHTML = '<p class="note">Tap In sync could not load right now.</p>';
+    }
+  }
+
+  document.getElementById('announce-form').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var st = document.getElementById('ann-status');
+    var text = document.getElementById('ann-text').value.trim();
+    var url = document.getElementById('ann-url').value.trim();
+    if (!text) { st.textContent = 'Write the update first.'; return; }
+    st.textContent = 'Queueing\u2026';
+    try {
+      var r = await fetch('/api/admin/tapin-sync/announce', {
+        method: 'POST', headers: headers(),
+        body: JSON.stringify({ text: text, url: url })
+      });
+      var data = await r.json().catch(function () { return {}; });
+      if (r.status === 401) { token = ''; sessionStorage.removeItem(KEY); showPanel(false); return; }
+      if (!r.ok) { st.textContent = data.error || 'That did not queue — please try again.'; return; }
+      document.getElementById('ann-text').value = '';
+      document.getElementById('ann-url').value = '';
+      st.textContent = 'Queued — it will go out on Tap In with the daily run.';
+      loadSync();
+    } catch (err) {
+      st.textContent = 'That did not queue — please try again.';
+    }
+  });
+
+  document.getElementById('memory-form').addEventListener('submit', async function (e) {    e.preventDefault();
     var st = document.getElementById('mem-status');
     var body = {
       title: document.getElementById('mem-title').value.trim(),

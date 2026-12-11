@@ -28,7 +28,56 @@ const memorySchema = new mongoose.Schema({
 
 memorySchema.index({ createdAt: -1 });
 
+// SupportLinks: the ways people can send money to Damo and Joe's
+// kids — Cash App, Zelle, Venmo, PayPal, Apple Pay, and crypto
+// wallets. One singleton document (key 'support'). Every field
+// starts EMPTY — Damo fills in her own handles and addresses from
+// /admin. Nothing is ever invented here; the public page only shows
+// the methods that are actually set.
+const cryptoSchema = new mongoose.Schema({
+  label: { type: String, trim: true, maxlength: 40, default: '' },
+  address: { type: String, trim: true, maxlength: 200, default: '' },
+}, { _id: false });
+
+const supportLinksSchema = new mongoose.Schema({
+  key: { type: String, required: true, unique: true, default: 'support' },
+  cashApp: { type: String, trim: true, maxlength: 200, default: '' },
+  zelle: { type: String, trim: true, maxlength: 200, default: '' },
+  venmo: { type: String, trim: true, maxlength: 200, default: '' },
+  paypal: { type: String, trim: true, maxlength: 200, default: '' },
+  applePay: { type: String, trim: true, maxlength: 200, default: '' },
+  crypto: { type: [cryptoSchema], default: [] },
+  updatedAt: { type: Date, default: Date.now },
+});
+
+const SupportLinks = mongoose.models.SupportLinks || mongoose.model('SupportLinks', supportLinksSchema, 'support_links');
+
+// TapInSync: the outbox for Tap In. When something meaningful
+// happens on the legacy page — a new blessing, a new family memory,
+// a change to the support links, or an announcement queued from
+// /admin — one pending item is recorded here. The daily Tap In run
+// (posting as Dolo45) reads the pending items, posts them to the Tap
+// In Feed, and marks each one posted with its claim token. The
+// claimToken only authorizes marking that one item posted; it grants
+// no admin access. Nothing is posted to Tap In by this server
+// itself — it has no Tap In credentials.
+const TAPIN_SYNC_KINDS = ['blessing', 'memory', 'support', 'announcement'];
+
+const tapInSyncSchema = new mongoose.Schema({
+  kind: { type: String, enum: TAPIN_SYNC_KINDS, required: true },
+  text: { type: String, required: true, trim: true, maxlength: 500 },
+  url: { type: String, trim: true, maxlength: 1000, default: '' },
+  claimToken: { type: String, required: true, unique: true },
+  status: { type: String, enum: ['pending', 'posted'], default: 'pending' },
+  createdAt: { type: Date, default: Date.now },
+  postedAt: { type: Date, default: null },
+});
+
+tapInSyncSchema.index({ status: 1, createdAt: 1 });
+
+const TapInSync = mongoose.models.TapInSync || mongoose.model('TapInSync', tapInSyncSchema, 'tapin_sync');
+
 const Blessing = mongoose.models.Blessing || mongoose.model('Blessing', blessingSchema, 'blessings');
 const Memory = mongoose.models.Memory || mongoose.model('Memory', memorySchema, 'memories');
 
-module.exports = { Blessing, Memory, MEDIA_TYPES };
+module.exports = { Blessing, Memory, SupportLinks, TapInSync, TAPIN_SYNC_KINDS, MEDIA_TYPES };

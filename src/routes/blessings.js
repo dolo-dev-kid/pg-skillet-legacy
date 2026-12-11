@@ -4,6 +4,8 @@
 const express = require('express');
 const { Blessing } = require('../models');
 const { isConnected } = require('../db');
+const config = require('../config');
+const { queueTapInSync } = require('../tapinSync');
 
 const router = express.Router();
 
@@ -46,6 +48,13 @@ router.post('/blessings', async (req, res) => {
   }
   try {
     const saved = await Blessing.create({ name, message });
+    // Queue it for Tap In so the family only manages this one page.
+    const excerpt = message.length > 280 ? message.slice(0, 280) + '…' : message;
+    await queueTapInSync(
+      'blessing',
+      `New blessing for PG Skillet from ${name}: “${excerpt}”`,
+      `${config.publicUrl}/#blessings`,
+    );
     return res.status(201).json(publicBlessing(saved));
   } catch (err) {
     console.error('[pg-skillet-legacy] POST /api/blessings failed', err.message);

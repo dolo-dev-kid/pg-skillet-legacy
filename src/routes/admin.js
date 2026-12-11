@@ -1,16 +1,21 @@
-// PG Skillet legacy — family admin API (Seantice Fuller, PIN at /admin).
+// PG Skillet legacy — family admin API (Seantice Fuller, Damo, and
+// Wesley the owner; each signs in with their own PIN at /admin).
 //   POST   /api/admin/login — { pin } -> { token } (7-day session)
 //   GET    /api/admin/blessings — newest first
 //   DELETE /api/admin/blessings/:id
 //   GET    /api/admin/memories — newest first
 //   POST   /api/admin/memories — { title, text, contributorName?, mediaType?, mediaUrl? }
 //   DELETE /api/admin/memories/:id
+//   GET    /api/admin/support — the support links as saved (incl. empty fields)
+//   PUT    /api/admin/support — { cashApp?, zelle?, venmo?, paypal?, applePay?, crypto? [{ label, address }] }
 // Every route except login requires the admin JWT (see src/auth.js).
 // The PIN is never logged and never echoed back.
 const express = require('express');
-const { Blessing, Memory, MEDIA_TYPES } = require('../models');
+const { Blessing, Memory, SupportLinks, TapInSync, MEDIA_TYPES } = require('../models');
 const { isConnected } = require('../db');
+const config = require('../config');
 const { signAdminToken, requireAdmin, checkPin } = require('../auth');
+const { queueTapInSync } = require('../tapinSync');
 
 const router = express.Router();
 
@@ -112,6 +117,12 @@ router.post('/memories', requireAdmin, async (req, res) => {
 
   try {
     const saved = await Memory.create({ title, text, contributorName, mediaType, mediaUrl });
+    // Queue it for Tap In so the family only manages this one page.
+    await queueTapInSync(
+      'memory',
+      `New family memory on PG Skillet's legacy page: ${title}`,
+      `${config.publicUrl}/#memories`,
+    );
     return res.status(201).json(publicMemory(saved));
   } catch (err) {
     console.error('[pg-skillet-legacy] POST /api/admin/memories failed', err.message);
@@ -129,6 +140,170 @@ router.delete('/memories/:id', requireAdmin, async (req, res) => {
     console.error('[pg-skillet-legacy] DELETE /api/admin/memories failed', err.message);
     return res.status(500).json({ error: 'Could not delete that memory right now.' });
   }
+});
+
+// Support links — the ways people can send money to Damo and Joe's
+// kids. Any admin (Seantice, Damo, or Wesley) can edit them. Every
+// field is plain text Damo types in herself: a handle, a phone or
+// email, or a link — nothing is invented, and anything left blank
+// simply does not show on the public page.
+const SUPPORT_TEXT_FIELDS = ['cashApp', 'zelle', 'venmo', 'paypal', 'applePay'];
+
+function cleanSupportField(v) {
+  if (typeof v !== 'string') return '';
+  return v.trim();
+}
+
+function supportDocShape(doc) {
+  return {
+    cashApp: doc.cashApp || '',
+    zelle: doc.zelle || '',
+    venmo: doc.venmo || '',
+    paypal: doc.paypal || '',
+    applePay: doc.applePay || '',
+    crypto: (Array.isArray(doc.crypto) ? doc.crypto : []).map((c) => ({
+      label: c.label || '',
+      address: c.address || '',
+    })),
+  };
+}
+
+router.get('/support', requireAdmin, async (req, res) => {
+  if (needDb(res)) return;
+  try {
+    const doc = await SupportLinks.findOne({ key: 'support' }).lean();
+    return res.json(supportDocShape(doc || {}));
+  } catch (err) {
+    console.error('[pg-skillet-legacy] GET /api/admin/support failed', err.message);
+    return res.status(500).json({ error: 'Could not load support links right now.' });
+  }
+});
+
+router.put('/support', requireAdmin, async (req, res) => {
+  if (needDb(res)) return;
+  const body = req.body || {};
+  const values = {};
+  for (const field of SUPPORT_TEXT_FIELDS) {
+    const v = cleanSupportField(body[field]);
+    if (v.length > 200) {
+      return res.status(400).json({ error: `Keep ${field} to 200 characters or fewer.` });
+    }
+    if (/[<>]/.test(v)) {
+      return res.status(400).json({ error: `That ${field} value is not allowed.` });
+    }
+    values[field] = v;
+  }
+  // What is actually set, before this save — used for the Tap In queue
+  // (only a real change to a non-empty set gets announced).
+  let before = null;
+  try {
+    before = await SupportLinks.findOne({ key: 'support' }).lean();
+  } catch (err) {
+    before = null;
+  }
+  const setFieldsOf = (doc) => {
+    const out = {};
+    for (const field of SUPPORT_TEXT_FIELDS) {
+      if (doc && doc[field]) out[field] = doc[field];
+    }
+    if (doc && Array.isArray(doc.crypto) && doc.crypto.length) {
+      out.crypto = doc.crypto.filter((c) => c && c.address);
+    }
+    return out;
+  };
+  const beforeSet = setFieldsOf(before);
+
+  let crypto = [];
+  if (body.crypto !== undefined) {
+    if (!Array.isArray(body.crypto)) {
+      return res.status(400).json({ error: 'Crypto wallets must be a list.' });
+    }
+    if (body.crypto.length > 5) {
+      return res.status(400).json({ error: 'Keep it to 5 crypto wallets or fewer.' });
+    }
+    for (const entry of body.crypto) {
+      const label = cleanSupportField(entry && entry.label);
+      const address = cleanSupportField(entry && entry.address);
+      if (label.length > 40) {
+        return res.status(400).json({ error: 'Keep a crypto label to 40 characters or fewer.' });
+      }
+      if (address.length > 200) {
+        return res.status(400).json({ error: 'Keep a crypto address to 200 characters or fewer.' });
+      }
+      if (/[<>]/.test(label) || /[<>]/.test(address)) {
+        return res.status(400).json({ error: 'That crypto wallet value is not allowed.' });
+      }
+      if (address) crypto.push({ label, address });
+    }
+  } else {
+    // No crypto key in the body: keep whatever is already saved.
+    crypto = (before && Array.isArray(before.crypto)) ? before.crypto.map((c) => ({
+      label: c.label || '',
+      address: c.address || '',
+    })) : [];
+  }
+
+  try {
+    const saved = await SupportLinks.findOneAndUpdate(
+      { key: 'support' },
+      { ...values, crypto, updatedAt: new Date() },
+      { upsert: true, new: true, setDefaultsOnInsert: true },
+    ).lean();
+    // Queue it for Tap In — but only if the saved set is non-empty and
+    // actually changed, so saving the same links twice stays quiet and
+    // clearing everything does not announce an empty page.
+    const afterSet = setFieldsOf(saved);
+    if (Object.keys(afterSet).length > 0 && JSON.stringify(afterSet) !== JSON.stringify(beforeSet)) {
+      await queueTapInSync(
+        'support',
+        'Support Damo & the kids — new ways to send help are on PG Skillet’s legacy page',
+        `${config.publicUrl}/#support`,
+      );
+    }
+    return res.json(supportDocShape(saved));
+  } catch (err) {
+    console.error('[pg-skillet-legacy] PUT /api/admin/support failed', err.message);
+    return res.status(500).json({ error: 'Those support links did not save — please try again.' });
+  }
+});
+
+// Tap In sync — what is queued to go out on Tap In, newest first.
+// (The daily Tap In run reads the pending items from the public
+// /api/tapin-sync and posts them as Dolo45.)
+router.get('/tapin-sync', requireAdmin, async (req, res) => {
+  if (needDb(res)) return;
+  try {
+    const rows = await TapInSync.find({}).sort({ createdAt: -1 }).limit(50).lean();
+    return res.json(rows.map((it) => ({
+      id: String(it._id),
+      kind: it.kind,
+      text: it.text,
+      url: it.url || '',
+      status: it.status,
+      createdAt: it.createdAt,
+      postedAt: it.postedAt || null,
+    })));
+  } catch (err) {
+    console.error('[pg-skillet-legacy] GET /api/admin/tapin-sync failed', err.message);
+    return res.status(500).json({ error: 'Could not load the Tap In sync queue right now.' });
+  }
+});
+
+// Queue a one-off announcement for Tap In — used for tribute or
+// funeral updates and anything else that is a page edit, not a
+// blessing, memory, or support-links save.
+router.post('/tapin-sync/announce', requireAdmin, async (req, res) => {
+  if (needDb(res)) return;
+  const body = req.body || {};
+  const text = typeof body.text === 'string' ? body.text.trim() : '';
+  const url = typeof body.url === 'string' ? body.url.trim() : '';
+  if (!text) return res.status(400).json({ error: 'Write the update first.' });
+  if (text.length > 500) return res.status(400).json({ error: 'Keep the update to 500 characters or fewer.' });
+  if (url && !/^https?:\/\//i.test(url)) return res.status(400).json({ error: 'That link must start with http:// or https://.' });
+  if (url.length > 1000) return res.status(400).json({ error: 'Keep the link to 1000 characters or fewer.' });
+  const item = await queueTapInSync('announcement', text, url);
+  if (!item) return res.status(500).json({ error: 'That update did not queue — please try again.' });
+  return res.status(201).json({ id: String(item._id), kind: item.kind, text: item.text, url: item.url || '', status: item.status, createdAt: item.createdAt });
 });
 
 module.exports = router;

@@ -2,9 +2,9 @@
 // (mongodb-memory-server). No mockups, no test data left in the repo.
 // Run: npm test
 //
-// The admin PIN here is a TEST-ONLY PIN (TEST-PIN-1234). It is never
-// a real PIN: the real ADMIN_PIN is set by Wesley on Render only,
-// never in any committed file.
+// The admin PINs here are TEST-ONLY PINs (TEST-PIN-1234, TEST-DAMO-9999,
+// TEST-OWNER-5678). They are never real PINs: the real PINs are set by
+// Wesley on Render only, never in any committed file.
 'use strict';
 
 const test = require('node:test');
@@ -17,6 +17,7 @@ const { MongoMemoryServer } = require('mongodb-memory-server');
 // at require time.
 process.env.JWT_SECRET = 'test-only-jwt-secret';
 process.env.ADMIN_PIN = 'TEST-PIN-1234';
+process.env.DAMO_PIN = 'TEST-DAMO-9999';
 process.env.OWNER_PIN = 'TEST-OWNER-5678';
 process.env.PORT = '0';
 
@@ -31,6 +32,21 @@ let mongod;
 let base;
 let server;
 let adminToken;
+let damoToken;
+
+function headersWith(token) {
+  return { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+}
+
+async function pendingSync() {
+  const r = await fetch(`${base}/api/tapin-sync`);
+  assert.equal(r.status, 200);
+  return r.json();
+}
+
+function countByKind(items, kind) {
+  return items.filter((it) => it.kind === kind).length;
+}
 
 async function waitForHealth(timeoutMs = 30000) {
   const start = Date.now();
@@ -156,6 +172,251 @@ test('owner PIN keeps working when ADMIN_PIN is unset', async () => {
   } finally {
     config.adminPin = saved;
   }
+});
+
+test('damo login: correct PIN 200 with role family-admin-damo; refused when DAMO_PIN unset; other PINs keep working', async () => {
+  const good = await login('TEST-DAMO-9999');
+  assert.equal(good.status, 200);
+  const body = await good.json();
+  assert.ok(body.token, 'Damo login returns a token');
+  assert.equal(body.role, 'family-admin-damo');
+  damoToken = body.token;
+
+  // Damo's token works on admin routes.
+  const list = await fetch(`${base}/api/admin/memories`, { headers: headersWith(damoToken) });
+  assert.equal(list.status, 200);
+
+  // Damo's login is refused when DAMO_PIN is unset — and the other
+  // two PINs keep working.
+  const config = require('../src/config');
+  const saved = config.damoPin;
+  config.damoPin = '';
+  try {
+    const refused = await login('TEST-DAMO-9999');
+    assert.equal(refused.status, 401);
+    const seantice = await login('TEST-PIN-1234');
+    assert.equal(seantice.status, 200);
+    const owner = await login('TEST-OWNER-5678');
+    assert.equal(owner.status, 200);
+  } finally {
+    config.damoPin = saved;
+  }
+});
+
+test('support links: public GET starts empty; Damo PUT round-trip; validation 400s; 401 without token; public GET shows only what is set', async () => {
+  const empty = await (await fetch(`${base}/api/support`)).json();
+  assert.deepEqual(empty, {}, 'support starts empty');
+
+  // 401 without a token.
+  const noToken = await fetch(`${base}/api/admin/support`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ cashApp: '$Damo' }),
+  });
+  assert.equal(noToken.status, 401);
+
+  // Validation failures (as Damo — she can edit support links).
+  const badCases = [
+    [{ cashApp: 'x'.repeat(201) }, 'field over 200 chars'],
+    [{ cashApp: '<script>' }, 'angle brackets'],
+    [{ crypto: 'not-a-list' }, 'crypto not a list'],
+    [{ crypto: [{ label: 'BTC', address: 'a' }, { label: 'ETH', address: 'b' }, { label: 'SOL', address: 'c' }, { label: 'DOGE', address: 'd' }, { label: 'LTC', address: 'e' }, { label: 'XRP', address: 'f' }] }, 'more than 5 crypto'],
+    [{ crypto: [{ label: 'x'.repeat(41), address: 'a' }] }, 'crypto label over 40 chars'],
+    [{ crypto: [{ label: 'BTC', address: '<bad>' }] }, 'crypto angle brackets'],
+  ];
+  for (const [payload, why] of badCases) {
+    const r = await fetch(`${base}/api/admin/support`, {
+      method: 'PUT', headers: headersWith(damoToken), body: JSON.stringify(payload),
+    });
+    assert.equal(r.status, 400, why);
+  }
+
+  // Save Cash App + one crypto wallet.
+  const saved = await fetch(`${base}/api/admin/support`, {
+    method: 'PUT', headers: headersWith(damoToken),
+    body: JSON.stringify({ cashApp: '$DamoTest', zelle: '', venmo: '', paypal: '', applePay: '', crypto: [{ label: 'Bitcoin', address: 'bc1qtestaddress' }] }),
+  });
+  assert.equal(saved.status, 200);
+  const savedBody = await saved.json();
+  assert.equal(savedBody.cashApp, '$DamoTest');
+  assert.equal(savedBody.crypto.length, 1);
+  assert.equal(savedBody.crypto[0].label, 'Bitcoin');
+
+  // Public GET shows only what is set.
+  const pub = await (await fetch(`${base}/api/support`)).json();
+  assert.deepEqual(Object.keys(pub).sort(), ['cashApp', 'crypto']);
+  assert.equal(pub.cashApp, '$DamoTest');
+  assert.equal(pub.crypto[0].address, 'bc1qtestaddress');
+
+  // PUT without a crypto key keeps the saved wallet.
+  const kept = await fetch(`${base}/api/admin/support`, {
+    method: 'PUT', headers: headersWith(damoToken),
+    body: JSON.stringify({ cashApp: '$DamoTest2', zelle: '', venmo: '', paypal: '', applePay: '' }),
+  });
+  assert.equal(kept.status, 200);
+  const keptBody = await kept.json();
+  assert.equal(keptBody.cashApp, '$DamoTest2');
+  assert.equal(keptBody.crypto.length, 1, 'crypto kept when the PUT omits it');
+
+  // Clear everything again so the page goes back to its empty state.
+  const cleared = await fetch(`${base}/api/admin/support`, {
+    method: 'PUT', headers: headersWith(damoToken),
+    body: JSON.stringify({ cashApp: '', zelle: '', venmo: '', paypal: '', applePay: '', crypto: [] }),
+  });
+  assert.equal(cleared.status, 200);
+  const clearedPub = await (await fetch(`${base}/api/support`)).json();
+  assert.deepEqual(clearedPub, {}, 'public support is empty again after clearing');
+});
+
+test('public page renders the Support Damo & the Kids section; admin page has the support form, Tap In sync section, and Damo role label', async () => {
+  const page = await (await fetch(`${base}/`)).text();
+  assert.match(page, /id="support"/);
+  assert.match(page, /Support Damo &amp; the Kids/);
+  assert.match(page, /id="support-card"/);
+  assert.match(page, /loadSupport\(\)/);
+
+  const adminHtml = await (await fetch(`${base}/admin`)).text();
+  assert.match(adminHtml, /id="support-form"/);
+  assert.match(adminHtml, /id="crypto-rows"/);
+  assert.match(adminHtml, /Support Damo &amp; the Kids/);
+  assert.match(adminHtml, /family-admin-damo/);
+  assert.match(adminHtml, /Family Administrator — Damo/);
+  assert.match(adminHtml, /id="sync-list"/);
+  assert.match(adminHtml, /id="announce-form"/);
+});
+
+test('tapin sync: blessing, memory, and support changes queue pending items; identical PUT queues nothing; ack marks posted; announce needs admin', async () => {
+  const baseline = await pendingSync();
+  const baseBlessings = countByKind(baseline, 'blessing');
+  const baseMemories = countByKind(baseline, 'memory');
+  const baseSupport = countByKind(baseline, 'support');
+  const baseAnnounce = countByKind(baseline, 'announcement');
+
+  // A new public blessing queues one 'blessing' item.
+  const bless = await fetch(`${base}/api/blessings`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'SyncTester', message: 'A blessing for the sync test.' }),
+  });
+  assert.equal(bless.status, 201);
+  const blessBody = await bless.json();
+
+  let items = await pendingSync();
+  assert.equal(countByKind(items, 'blessing'), baseBlessings + 1);
+  const blessItem = items.find((it) => it.kind === 'blessing' && it.text.includes('SyncTester'));
+  assert.ok(blessItem, 'blessing sync item carries the name');
+  assert.match(blessItem.text, /A blessing for the sync test/);
+  assert.match(blessItem.url, /#blessings$/);
+  assert.ok(blessItem.claimToken, 'item carries a claim token');
+
+  // A new memory queues one 'memory' item.
+  const mem = await fetch(`${base}/api/admin/memories`, {
+    method: 'POST', headers: authHeaders(),
+    body: JSON.stringify({ title: 'Sync test memory', text: 'A memory for the sync test.' }),
+  });
+  assert.equal(mem.status, 201);
+  const memBody = await mem.json();
+
+  items = await pendingSync();
+  assert.equal(countByKind(items, 'memory'), baseMemories + 1);
+  const memItem = items.find((it) => it.kind === 'memory' && it.text.includes('Sync test memory'));
+  assert.ok(memItem, 'memory sync item carries the title');
+  assert.match(memItem.url, /#memories$/);
+
+  // A support change queues one 'support' item; saving the same
+  // values again queues nothing; clearing to empty queues nothing.
+  const put1 = await fetch(`${base}/api/admin/support`, {
+    method: 'PUT', headers: headersWith(damoToken),
+    body: JSON.stringify({ cashApp: '$SyncTest', zelle: '', venmo: '', paypal: '', applePay: '', crypto: [] }),
+  });
+  assert.equal(put1.status, 200);
+  items = await pendingSync();
+  assert.equal(countByKind(items, 'support'), baseSupport + 1);
+  const supItem = items.find((it) => it.kind === 'support');
+  assert.ok(supItem, 'support sync item queued');
+  assert.match(supItem.url, /#support$/);
+
+  const put2 = await fetch(`${base}/api/admin/support`, {
+    method: 'PUT', headers: headersWith(damoToken),
+    body: JSON.stringify({ cashApp: '$SyncTest', zelle: '', venmo: '', paypal: '', applePay: '', crypto: [] }),
+  });
+  assert.equal(put2.status, 200);
+  items = await pendingSync();
+  assert.equal(countByKind(items, 'support'), baseSupport + 1, 'identical PUT queues nothing');
+
+  const put3 = await fetch(`${base}/api/admin/support`, {
+    method: 'PUT', headers: headersWith(damoToken),
+    body: JSON.stringify({ cashApp: '', zelle: '', venmo: '', paypal: '', applePay: '', crypto: [] }),
+  });
+  assert.equal(put3.status, 200);
+  items = await pendingSync();
+  assert.equal(countByKind(items, 'support'), baseSupport + 1, 'clearing to empty queues nothing');
+
+  // Wrong claim token -> 404; ack with the right token marks it
+  // posted; acking again -> 404.
+  const wrongAck = await fetch(`${base}/api/tapin-sync/${blessItem.id}/ack`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ claimToken: 'not-the-token' }),
+  });
+  assert.equal(wrongAck.status, 404);
+
+  const ack = await fetch(`${base}/api/tapin-sync/${blessItem.id}/ack`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ claimToken: blessItem.claimToken }),
+  });
+  assert.equal(ack.status, 200);
+  const ackAgain = await fetch(`${base}/api/tapin-sync/${blessItem.id}/ack`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ claimToken: blessItem.claimToken }),
+  });
+  assert.equal(ackAgain.status, 404);
+
+  items = await pendingSync();
+  assert.ok(!items.some((it) => it.id === blessItem.id), 'acked item leaves the pending list');
+  assert.equal(countByKind(items, 'blessing'), baseBlessings, 'blessing count back to baseline after ack');
+
+  // Announce needs an admin token; with one it queues an item.
+  const noTokenAnn = await fetch(`${base}/api/admin/tapin-sync/announce`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: 'Should not queue.' }),
+  });
+  assert.equal(noTokenAnn.status, 401);
+  const badAnn = await fetch(`${base}/api/admin/tapin-sync/announce`, {
+    method: 'POST', headers: authHeaders(),
+    body: JSON.stringify({ text: '' }),
+  });
+  assert.equal(badAnn.status, 400);
+
+  const ann = await fetch(`${base}/api/admin/tapin-sync/announce`, {
+    method: 'POST', headers: authHeaders(),
+    body: JSON.stringify({ text: 'Sync test announcement', url: 'https://pg-skillet-legacy.onrender.com/' }),
+  });
+  assert.equal(ann.status, 201);
+  items = await pendingSync();
+  assert.equal(countByKind(items, 'announcement'), baseAnnounce + 1);
+  const annItem = items.find((it) => it.kind === 'announcement' && it.text === 'Sync test announcement');
+  assert.ok(annItem, 'announcement queued');
+
+  // Admin list shows pending and posted items.
+  const adminList = await (await fetch(`${base}/api/admin/tapin-sync`, { headers: authHeaders() })).json();
+  assert.ok(Array.isArray(adminList));
+  assert.ok(adminList.some((it) => it.id === annItem.id && it.status === 'pending'));
+  assert.ok(adminList.some((it) => it.id === blessItem.id && it.status === 'posted'));
+
+  // Clean up the test blessing and memory (their sync items stay in
+  // the queue as evidence, except the acked blessing which is posted).
+  const delBless = await fetch(`${base}/api/admin/blessings/${blessBody.id}`, {
+    method: 'DELETE', headers: authHeaders(),
+  });
+  assert.equal(delBless.status, 200);
+  const delMem = await fetch(`${base}/api/admin/memories/${memBody.id}`, {
+    method: 'DELETE', headers: authHeaders(),
+  });
+  assert.equal(delMem.status, 200);
 });
 
 test('memories: create/list/delete as admin; validation 400s; public list', async () => {

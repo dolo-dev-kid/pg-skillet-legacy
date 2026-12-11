@@ -1,11 +1,12 @@
 // PG Skillet legacy — family admin auth.
-// Two personal PINs sign in at /admin and get a JWT admin session
-// (7 days): ADMIN_PIN for Seantice Fuller (head administrator) and
+// Three personal PINs sign in at /admin and get a JWT admin session
+// (7 days): ADMIN_PIN for Seantice Fuller (head administrator),
 // OWNER_PIN for Wesley (Dolo45, owner — his own way in to tweak and
-// debug). Either PIN can change without locking the other out.
-// There is no username, no Tap In link-up — this page is for the
-// family, not for Dolo45's apps. The PINs and the token are never
-// logged.
+// debug), and DAMO_PIN for Damo (Joe's wife, family administrator —
+// she runs his Facebook page). Any PIN can change without locking the
+// others out. There is no username, no Tap In link-up — this page is
+// for the family, not for Dolo45's apps. The PINs and the token are
+// never logged.
 const jwt = require('jsonwebtoken');
 const config = require('./config');
 
@@ -17,13 +18,18 @@ function ownerEnabled() {
   return Boolean(config.ownerPin);
 }
 
+function damoEnabled() {
+  return Boolean(config.damoPin);
+}
+
 // Returns the role a PIN unlocks: 'family-admin' (Seantice),
-// 'owner' (Wesley), or null. A wrong PIN and an unset PIN both
-// return null — never say which one it was.
+// 'owner' (Wesley), 'family-admin-damo' (Damo), or null. A wrong PIN
+// and an unset PIN both return null — never say which one it was.
 function checkPin(pin) {
   if (!pin) return null;
   if (config.adminPin && pin === config.adminPin) return 'family-admin';
   if (config.ownerPin && pin === config.ownerPin) return 'owner';
+  if (config.damoPin && pin === config.damoPin) return 'family-admin-damo';
   return null;
 }
 
@@ -55,4 +61,4 @@ function requireAdmin(req, res, next) {
   }
 }
 
-module.exports = { adminEnabled, ownerEnabled, checkPin, signAdminToken, verifyAdminToken, requireAdmin };
+module.exports = { adminEnabled, ownerEnabled, damoEnabled, checkPin, signAdminToken, verifyAdminToken, requireAdmin };

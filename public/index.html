@@ -55,6 +55,11 @@
   .memory .what { margin-top: 8px; white-space: pre-wrap; }
   .memory img { max-width: 100%; border-radius: 8px; margin-top: 12px; display: block; }
   .memory .medialink { display: inline-block; margin-top: 10px; }
+  .support-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: baseline; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .support-row:last-child { border-bottom: 0; }
+  .support-row .lbl { color: var(--gold); font-weight: bold; min-width: 110px; }
+  .support-row code { background: #0f0f12; border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; font-size: .9rem; word-break: break-all; }
+  .support-row .copybtn { background: transparent; color: var(--gold); border: 1px solid var(--gold-dim); border-radius: 6px; padding: 2px 10px; font-size: .85rem; cursor: pointer; font-family: inherit; }
   footer { text-align: center; color: var(--muted); font-size: .9rem; padding: 30px 20px; border-top: 1px solid var(--line); }
 </style>
 </head>
@@ -144,6 +149,12 @@
       <p>The family is choosing the right person to receive it, and the link will be added here when it&rsquo;s ready.</p>
       <p class="note">There is no fundraiser link yet. When the family names the right person, it will be posted here &mdash; nowhere else, and not before.</p>
     </div>
+  </section>
+
+  <section id="support">
+    <h2>Support Damo &amp; the Kids</h2>
+    <p>If you want to help Joe&rsquo;s wife Damo and their kids, send it straight to them here. Every dollar goes to Damo and the kids &mdash; nothing else.</p>
+    <div class="card" id="support-card"><p class="note">Loading&hellip;</p></div>
   </section>
 
   <section id="blessings">
@@ -313,6 +324,73 @@ async function loadMemories() {
   }
 }
 loadMemories();
+
+// Support Damo & the Kids — only the methods Damo has actually set
+// are shown. Anything she has not filled in stays off the page.
+const supportCard = document.getElementById('support-card');
+function supportRow(label, inner) {
+  return '<div class="support-row"><span class="lbl">' + esc(label) + '</span><span>' + inner + '</span></div>';
+}
+function supportUrlLink(value, url) {
+  return '<a href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(value) + '</a>';
+}
+async function loadSupport() {
+  try {
+    const r = await fetch('/api/support');
+    const data = await r.json();
+    var rows = [];
+    if (data.cashApp) {
+      var tag = String(data.cashApp).trim();
+      var cashUrl = /^https?:\/\//i.test(tag) ? tag : 'https://cash.app/' + tag.replace(/^\$/, '');
+      rows.push(supportRow('Cash App', supportUrlLink(tag, cashUrl)));
+    }
+    if (data.zelle) {
+      var z = String(data.zelle).trim();
+      var zInner = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(z)
+        ? '<a href="mailto:' + esc(z) + '">' + esc(z) + '</a>' : esc(z);
+      rows.push(supportRow('Zelle', zInner));
+    }
+    if (data.venmo) {
+      var v = String(data.venmo).trim();
+      var venmoUrl = /^https?:\/\//i.test(v) ? v : 'https://venmo.com/' + v.replace(/^@/, '');
+      rows.push(supportRow('Venmo', supportUrlLink(v, venmoUrl)));
+    }
+    if (data.paypal) {
+      var p = String(data.paypal).trim();
+      var paypalUrl = /^https?:\/\//i.test(p) ? p : 'https://paypal.me/' + p.replace(/^@/, '');
+      rows.push(supportRow('PayPal', supportUrlLink(p, paypalUrl)));
+    }
+    if (data.applePay) {
+      rows.push(supportRow('Apple Pay', esc(String(data.applePay).trim())));
+    }
+    if (Array.isArray(data.crypto)) {
+      data.crypto.forEach(function (c) {
+        if (!c.address) return;
+        var label = (c.label || 'Crypto').trim() || 'Crypto';
+        rows.push(supportRow(label, '<code>' + esc(String(c.address).trim()) + '</code> ' +
+          '<button class="copybtn" type="button" data-copy="' + esc(String(c.address).trim()) + '">Copy</button>'));
+      });
+    }
+    if (!rows.length) {
+      supportCard.innerHTML = '<p class="note">Damo is setting up the ways to receive support &mdash; check back soon. Nothing is listed here until she adds it.</p>';
+      return;
+    }
+    supportCard.innerHTML = rows.join('');
+  } catch (e) {
+    supportCard.innerHTML = '<p class="note">Support links couldn\'t load right now &mdash; try refreshing the page.</p>';
+  }
+}
+supportCard.addEventListener('click', async function (e) {
+  var btn = e.target.closest('[data-copy]');
+  if (!btn) return;
+  try {
+    await navigator.clipboard.writeText(btn.getAttribute('data-copy'));
+    btn.textContent = 'Copied';
+  } catch (err) {
+    btn.textContent = 'Copy failed — select it by hand';
+  }
+});
+loadSupport();
 </script>
 </body>
 </html>

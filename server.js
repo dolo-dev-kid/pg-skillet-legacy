@@ -10,7 +10,9 @@
 // choosing the right person to receive it, and no link exists yet.
 // Family admin: Seantice Fuller (head administrator) signs in with
 // her personal PIN at /admin (ADMIN_PIN env); Wesley signs in with
-// his own OWNER_PIN. Both add Family Memories and remove blessings.
+// his own OWNER_PIN; Damo (Joe's wife, family administrator) signs
+// in with her own DAMO_PIN. All three add Family Memories, remove
+// blessings, and edit the support links for Damo and the kids.
 require('dotenv').config();
 const express = require('express');
 const path = require('path');
@@ -33,6 +35,8 @@ app.get('/api/health', (req, res) => res.json(healthPayload()));
 
 app.use('/api', require('./src/routes/blessings'));
 app.use('/api', require('./src/routes/memories'));
+app.use('/api', require('./src/routes/support'));
+app.use('/api', require('./src/routes/tapinSync'));
 app.use('/api/admin', require('./src/routes/admin'));
 
 // Family admin page — explicit route so /admin serves admin.html
