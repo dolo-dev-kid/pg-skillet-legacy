@@ -23,6 +23,12 @@ const { connectDb, dbStatus } = require('./src/db');
 const app = express();
 
 app.use(cors());
+// Link-preview thumbnail (Facebook/Messenger/Twitter og:image).
+app.get('/og-thumbnail.jpg', (req, res) => {
+  res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400' });
+  res.send(Buffer.from(require('./src/ogImage'), 'base64'));
+});
+
 app.use(express.json({ limit: '1mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
