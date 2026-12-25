@@ -10,6 +10,7 @@ const mongoose = require('mongoose');
 const blessingSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true, maxlength: 80 },
   message: { type: String, required: true, trim: true, maxlength: 1000 },
+  ref: { type: String, default: 'DOLO45', index: true },
   createdAt: { type: Date, default: Date.now },
 });
 

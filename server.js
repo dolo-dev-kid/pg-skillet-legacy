@@ -39,6 +39,7 @@ function healthPayload() {
 app.get('/health', (req, res) => res.json(healthPayload()));
 app.get('/api/health', (req, res) => res.json(healthPayload()));
 
+app.use('/api', require('./src/routes/track'));
 app.use('/api', require('./src/routes/blessings'));
 app.use('/api', require('./src/routes/memories'));
 app.use('/api', require('./src/routes/support'));

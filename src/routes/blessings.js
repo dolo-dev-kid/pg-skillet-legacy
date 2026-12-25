@@ -47,7 +47,8 @@ router.post('/blessings', async (req, res) => {
     return res.status(400).json({ error: 'Please keep your blessing to 1000 characters or fewer.' });
   }
   try {
-    const saved = await Blessing.create({ name, message });
+    const ref = String((req.body && req.body.ref) || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 24) || 'DOLO45';
+    const saved = await Blessing.create({ name, message, ref });
     // Queue it for Tap In so the family only manages this one page.
     const excerpt = message.length > 280 ? message.slice(0, 280) + '…' : message;
     await queueTapInSync(

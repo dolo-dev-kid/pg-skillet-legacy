@@ -362,4 +362,16 @@ router.post('/tapin-sync/announce', requireAdmin, async (req, res) => {
   return res.status(201).json({ id: String(item._id), kind: item.kind, text: item.text, url: item.url || '', status: item.status, createdAt: item.createdAt });
 });
 
+// Referral analytics (25 Dec 2026 rollout) — same requireAdmin gate as
+// every other Family Admin route; the three-PIN auth is untouched.
+router.get('/analytics', requireAdmin, async (req, res) => {
+  try {
+    const { referralSummary } = require('../track');
+    return res.json(await referralSummary(req));
+  } catch (err) {
+    console.error('[pg-skillet-legacy] GET /api/admin/analytics failed', err.message);
+    return res.status(500).json({ error: 'Could not load analytics right now.' });
+  }
+});
+
 module.exports = router;

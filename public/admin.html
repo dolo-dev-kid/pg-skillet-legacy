@@ -103,6 +103,11 @@
     </section>
 
     <section>
+      <h2>📊 Referral Analytics — who's bringing what</h2>
+      <p id="analytics-link" style="color:#8a7f63;"></p>
+      <div id="analytics-body"><p>Sign in to load.</p></div>
+    </section>
+    <section>
       <h2>Blessings on the page</h2>
       <p class="note">If a blessing doesn&rsquo;t belong here, you can remove it. That only takes it off this page.</p>
       <div id="bless-admin-list"><p class="note">Loading&hellip;</p></div>
@@ -185,7 +190,7 @@
   function showPanel(show) {
     loginSection.classList.toggle('hidden', show);
     panel.classList.toggle('hidden', !show);
-    if (show) { loadMemories(); loadBlessings(); loadSupport(); loadGoLive(); loadSync(); }
+    if (show) { loadMemories(); loadBlessings(); loadSupport(); loadGoLive(); loadSync(); loadAnalytics(); }
   }
 
   function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
@@ -415,6 +420,18 @@
   });
 
   // Tap In sync queue
+  async function loadAnalytics() {
+    try {
+      var r = await fetch('/api/admin/analytics', { headers: headers() });
+      var d = await r.json();
+      if (!r.ok || !d.ok) return;
+      document.getElementById('analytics-link').textContent = 'Tracked link: ' + d.trackedLink + ' · Storage: ' + d.storage;
+      var rows = d.byRef.map(function(x){ return '<tr><td>' + x.ref + '</td><td>' + x.visits + '</td><td>' + x.visitors + '</td><td>' + x.clicks + '</td><td>' + x.blessings + '</td></tr>'; }).join('');
+      document.getElementById('analytics-body').innerHTML =
+        '<p>Visits: <b>' + d.totals.visits + '</b> · Unique visitors: <b>' + d.totals.uniqueVisitors + '</b> · Clicks: <b>' + d.totals.clicks + '</b> · Blessings: <b>' + d.totals.blessings + '</b></p>' +
+        '<table><tr><th>Code</th><th>Visits</th><th>Visitors</th><th>Clicks</th><th>Blessings</th></tr>' + rows + '</table>';
+    } catch (e) {}
+  }
   async function loadSync() {
     var list = document.getElementById('sync-list');
     try {
